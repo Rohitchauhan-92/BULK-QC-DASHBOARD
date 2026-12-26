@@ -64,23 +64,38 @@
   th.l, td.l { text-align: left; }
   .link { background: none; border: 0; border-bottom: 1px solid #6b6b7a; border-radius: 0; padding: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 
-  .records .scroll { max-height: 72vh; }
-  .records td { vertical-align: top; }
-  .records td.wrap { white-space: normal; min-width: 160px; max-width: 260px; overflow-wrap: anywhere; }
-  .records td.id { font: 12px var(--mono); }
-  .thumb { width: 150px; height: 100px; object-fit: contain; display: block; background: #000; border-radius: 6px; }
-  .records a { color: #8fb2ff; }
-  .chip { display: inline-flex; gap: 8px; align-items: center; max-width: 320px; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #8a8a98; }
-  .dot.accepted { background: #39a86b; } .dot.rejected { background: var(--orange); }
-  .dot.swapped { background: var(--blue); } .dot.failed { background: #e04f5f; }
-  .empty { padding: 28px; color: var(--muted); text-align: center; }
+  .filters { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; align-items: end; padding: 14px; margin-bottom: 14px; }
+  .filters label { font: 12px var(--mono); color: var(--muted); min-width: 0; }
+  .filters input, .filters select { display: block; width: 100%; height: 35px; margin-top: 5px; font: 14px "Segoe UI", system-ui, sans-serif; }
+  .filters button { height: 35px; }
+  .info { font: 12px var(--mono); color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .rec { overflow: hidden; min-width: 0; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .shot { position: relative; display: block; aspect-ratio: 4 / 3; background: #1b1b25; color: var(--muted); overflow: hidden; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .2s; }
+  .shot.ready img { opacity: 1; }
+  .shot.loading { background: linear-gradient(100deg, #1b1b25 35%, #2a2a38 50%, #1b1b25 65%) 0 0 / 300% 100%; animation: shine 1.4s linear infinite; }
+  @keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .shot.loading { animation: none; } }
+  .shot .msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; padding: 24px 8px 8px; text-align: center; }
+  .tag { position: absolute; z-index: 1; top: 7px; left: 7px; background: rgba(12,12,18,.85); color: #fff; border-radius: 4px; padding: 2px 6px; font: 700 10px var(--mono); }
+  .tag.ai { color: #5fe3b0; }
+  .body { padding: 11px 13px 13px; font: 12px/1.45 var(--mono); color: var(--muted); }
+  .body h3 { font: 600 15px "Segoe UI", system-ui, sans-serif; color: var(--text); margin: 9px 0 2px; }
+  .body h3, .body div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .body .why { color: #ffb088; white-space: normal; overflow-wrap: anywhere; }
+  .top { display: flex; justify-content: space-between; gap: 8px; }
+  .pill { border-radius: 4px; padding: 2px 7px; font-weight: 700; background: var(--raised); color: var(--muted); }
+  .pill.cat { font-weight: 600; }
+  .pill.accepted { background: #0d2e20; color: #4fd694; } .pill.rejected { background: #3a1f10; color: #ff9b63; }
+  .pill.swapped { background: #16264a; color: #8fb2ff; } .pill.failed { background: #3d1519; color: #ff8f98; }  .empty { padding: 28px; color: var(--muted); text-align: center; }
 
   #tip { position: fixed; z-index: 9; pointer-events: none; background: #262633; border: 1px solid #45455a; border-radius: 7px; padding: 8px 10px; font-size: 12px; white-space: pre; }
   .busy { opacity: .5; transition: opacity .2s; }
 
-  @media (max-width: 1050px) { .tiles { grid-template-columns: repeat(4, 1fr); } .two { grid-template-columns: 1fr; } }
-  @media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, 1fr); } main { padding: 16px 12px 32px; } }
+  @media (max-width: 1050px) { .filters { grid-template-columns: repeat(3, 1fr); } .grid { grid-template-columns: repeat(2, 1fr); } .tiles { grid-template-columns: repeat(4, 1fr); } .two { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .filters { grid-template-columns: 1fr 1fr; } .grid { grid-template-columns: 1fr; } .tiles { grid-template-columns: repeat(2, 1fr); } main { padding: 16px 12px 32px; } }
 </style>
 </head>
 <body>
@@ -127,37 +142,44 @@
     </div>
   </section>
 
-  <section id="records" class="records" hidden>
+  <section id="records" hidden>
+    <div class="card filters">
+      <label>Enterprise<input id="fEnterprise" list="enterpriseList" placeholder="All enterprises" autocomplete="off"></label>
+      <datalist id="enterpriseList"></datalist>
+      <label>Reviewer<select id="fReviewer"><option value="all">All reviewers</option></select></label>
+      <label>Category<select id="fCategory"><option value="all">All categories</option></select></label>
+      <label>QC status<select id="fStatus">
+        <option value="all">All statuses</option>
+        <option value="accepted">Accepted</option>
+        <option value="rejected">Rejected</option>
+        <option value="swapped">Swapped</option>
+        <option value="failed">Failed</option>
+        <option value="other">Pending / other</option>
+      </select></label>
+      <label>Sort by<select id="fSort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+      <label>Search<input id="fSearch" type="search" placeholder="Image or SKU ID" autocomplete="off"></label>
+      <button id="clear">Clear filters</button>
+    </div>
     <div class="bar" style="margin-top:0">
+      <span class="info" id="count" role="status"></span>
       <div class="group">
-        <select id="status" aria-label="Status">
-          <option value="all">All checked</option>
-          <option value="accepted">Accepted</option>
-          <option value="rejected">Rejected</option>
-          <option value="swapped">Swapped</option>
-          <option value="failed">Failed</option>
-          <option value="other">Other statuses</option>
-        </select>
-        <form id="searchForm" class="group">
-          <input id="search" placeholder="Exact SKU ID or image ID" aria-label="SKU ID or image ID" size="28">
-          <button>Search</button>
-        </form>
-        <span id="chips" class="group"></span>
-      </div>
-      <div class="group">
-        <span class="sub" id="pageInfo" style="margin:0"></span>
-        <button id="prev">Previous</button><button id="next">Next</button>
+        <button id="export">Export filtered CSV</button>
+        <button id="prev">Previous</button><span class="info" id="pageInfo"></span><button id="next">Next</button>
       </div>
     </div>
-    <div class="card scroll" id="recordTable"></div>
-  </section>
-</main>
+    <div class="grid" id="grid"></div>
+  </section></main>
 <div id="tip" hidden></div>
 
 <script>
 // ▼▼▼ Paste your Apps Script Web App URL here (it ends in /exec) ▼▼▼
-const API_URL = 'https://script.google.com/macros/s/AKfycbyf6NRYZAxwk_a6T131OHWZpQZDFivQjDOSejQZcIik8r22pNM0YPNuQ5yrGSQgWJLXRw/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyQcpgV-aVHvqE65Rzi7h0XrFJVtIBqtcoc56Cuap9NjCEp6kOp9T3_S1JK6o_vUn11NA/exec';
 // ▲▲▲ That is the only line you need to change ▲▲▲
+
+// Optional: a service that shrinks images. The image link is added to the end,
+// e.g. 'https://images.yourcompany.com/?w=480&url='. Leave empty to use the originals.
+const IMAGE_RESIZER = '';
+const EXPORT_LIMIT = 50000; // most records in one CSV
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -168,7 +190,7 @@ const label = r => r.name || '(unassigned)';
 
 let summary = null, thumbs = true, tab = 'overview';
 let summaryRun = 0, recordsRun = 0, recordsStale = true, lastRecords = null;
-const rec = { status: 'all', reviewer: null, enterprise: null, search: '', page: 0 };
+let page = 0, enterprise = null, nextPage = null, preloads = [];
 
 // ---------- API ----------
 async function api(body) {
@@ -230,6 +252,8 @@ function renderSummary() {
   drawBars('chartRate', days, d => d.checked ? d.rejected / d.checked : 0, d => pct(d.rejected, d.checked), 'var(--orange)');
   drawTable('reviewers', 'Reviewer', summary.reviewers);
   drawTable('enterprises', 'Enterprise', summary.enterprises);
+  fillFilters();
+  if (!summary.categories) showError(new Error('Apps Script is still running the old Code.gs. Paste the new one, then Deploy > Manage deployments > Edit > New version.'));
 }
 
 function drawBars(id, days, value, text, color) {
@@ -252,58 +276,164 @@ function drawTable(id, title, rows) {
 }
 
 // ---------- Record viewer ----------
-async function loadRecords() {
-  const run = ++recordsRun;
+const entName = e => e.name && summary.enterprises.filter(x => x.name === e.name).length > 1 ? `${e.name} (${e.id})` : label(e);
+
+function fillFilters() {
+  $('enterpriseList').innerHTML = summary.enterprises.map(e => `<option value="${esc(entName(e))}">`).join('');
+  fillSelect('fReviewer', 'All reviewers', summary.reviewers.map(r => [r.id, label(r)]));
+  fillSelect('fCategory', 'All categories', (summary.categories || []).map(c => [c, c || '(blank)']));
+}
+// Real values are prefixed with "=" so that a blank ID stays different from "all".
+function fillSelect(id, all, items) {
+  const el = $(id), old = el.value, oldText = el.selectedOptions[0] ? el.selectedOptions[0].text : '';
+  if (old !== 'all' && !items.some(([v]) => '=' + v === old)) items.push([old.slice(1), oldText]);
+  el.innerHTML = `<option value="all">${all}</option>` + items.map(([v, t]) => `<option value="=${esc(v)}">${esc(t)}</option>`).join('');
+  el.value = old;
+}
+const picked = id => $(id).value === 'all' ? null : $(id).value.slice(1);
+
+function findEnterprise(text) {
+  const t = text.trim().toLowerCase();
+  if (!t) return null;
+  const list = summary ? summary.enterprises : [];
+  const exact = list.find(e => entName(e).toLowerCase() === t || e.id.toLowerCase() === t);
+  if (exact) return exact;
+  const close = list.filter(e => label(e).toLowerCase().includes(t));
+  return close.length === 1 ? close[0] : { id: text.trim(), name: text.trim() };
+}
+
+const recordQuery = () => ({
+  range: $('range').value, day: $('day').value, status: $('fStatus').value, sort: $('fSort').value,
+  reviewer: picked('fReviewer'), category: picked('fCategory'), enterprise: enterprise && enterprise.id, search: $('fSearch').value.trim()
+});
+
+async function loadRecords(refresh) {
+  const run = ++recordsRun, query = recordQuery(), wanted = JSON.stringify([query, page]);
   recordsStale = false;
   $('error').hidden = true;
-  $('recordTable').classList.add('busy'); $('pageInfo').textContent = 'Loading…';
+  const ready = !refresh && nextPage && nextPage.wanted === wanted ? nextPage.data : null;
+  if (!ready) stopPreloads();
+  $('grid').classList.add('busy'); $('count').textContent = 'Loading…';
   $('prev').disabled = $('next').disabled = true;
-  drawChips();
   try {
-    const data = await api({
-      action: 'records', range: $('range').value, day: $('day').value, status: rec.status, page: rec.page, search: rec.search,
-      reviewer: rec.reviewer && rec.reviewer.id, enterprise: rec.enterprise && rec.enterprise.id
-    });
+    const data = await (ready || api({ action: 'records', ...query, page, refresh: !!refresh }));
     if (run !== recordsRun) return;
     lastRecords = data; renderRecords();
+    prepareNext(run, query);
   } catch (e) {
     if (run !== recordsRun) return;
-    lastRecords = null; recordsStale = true;
-    $('recordTable').innerHTML = '<div class="empty">Records could not be loaded.</div>'; $('pageInfo').textContent = '';
+    lastRecords = null; recordsStale = true; nextPage = null;
+    $('grid').innerHTML = '<div class="card empty" style="grid-column:1/-1">Records could not be loaded.</div>';
+    $('count').textContent = $('pageInfo').textContent = '';
     showError(e);
   } finally {
-    if (run === recordsRun) $('recordTable').classList.remove('busy');
+    if (run === recordsRun) $('grid').classList.remove('busy');
   }
 }
 
-function drawChips() {
-  $('chips').innerHTML = ['reviewer', 'enterprise'].filter(k => rec[k])
-    .map(k => `<button class="chip" data-clear="${k}" title="Remove this filter">${k}: ${esc(label(rec[k]))} ✕</button>`).join('');
+// ---------- Fast images: get the next page ready while this one is being read ----------
+function stopPreloads() { preloads.forEach(i => { i.src = ''; }); preloads = []; nextPage = null; }
+
+async function prepareNext(run, query) {
+  const d = lastRecords;
+  preloads = []; nextPage = null;
+  if ((d.page + 1) * d.pageSize >= d.total) return;
+  const data = api({ action: 'records', ...query, page: d.page + 1 });
+  nextPage = { wanted: JSON.stringify([query, d.page + 1]), data };
+  try {
+    const rows = (await data).rows;
+    await imagesDone();
+    if (run !== recordsRun || !thumbs || (navigator.connection && navigator.connection.saveData)) return;
+    preloads = rows.flatMap(r => [smallUrl(r, 'input'), smallUrl(r, 'output')]).filter(isUrl)
+      .map(u => { const i = new Image(); i.src = u; return i; });
+  } catch { if (run === recordsRun) nextPage = null; }
+}
+// The current page always goes first: wait until none of its images are loading.
+function imagesDone() {
+  return new Promise(done => {
+    const check = () => document.querySelector('#grid .loading') ? setTimeout(check, 200) : done();
+    check();
+  });
 }
 
-function imageCell(url) {
-  if (!/^https?:\/\//i.test(url || '')) return '–';
-  const u = esc(url);
-  return `<a href="${u}" target="_blank" rel="noopener noreferrer">${thumbs ? `<img class="thumb" loading="lazy" src="${u}" alt="Open image">` : 'Open image'}</a>`;
+const isUrl = u => /^https?:\/\//i.test(u || '');
+function smallUrl(r, kind) {
+  const full = r[kind + '_url'];
+  if (isUrl(r[kind + '_thumb'])) return r[kind + '_thumb'];
+  return IMAGE_RESIZER && isUrl(full) ? IMAGE_RESIZER + encodeURIComponent(full) : full;
+}
+
+function shot(r, kind) {
+  const tag = kind === 'input' ? '<span class="tag">INPUT</span>' : '<span class="tag ai">AI OUTPUT</span>';
+  const full = r[kind + '_url'];
+  if (!isUrl(full)) return `<div class="shot">${tag}<span class="msg">No image</span></div>`;
+  const link = `href="${esc(full)}" target="_blank" rel="noopener noreferrer" title="Open full size"`;
+  if (!thumbs) return `<a class="shot" ${link}>${tag}<span class="msg">Open image</span></a>`;
+  return `<a class="shot loading" ${link}>${tag}<img decoding="async" src="${esc(smallUrl(r, kind))}" data-full="${esc(full)}" alt="${kind === 'input' ? 'Input' : 'AI output'} image ${esc(r.image_id)}"></a>`;
+}
+
+function niceTime(s) {
+  const m = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/.exec(s || '');
+  return m ? dayLabel(m[1], true) + ', ' + m[2] : s || '';
 }
 
 function renderRecords() {
   const d = lastRecords;
   if (!d) return;
-  const first = d.page * d.pageSize;
-  $('pageInfo').textContent = d.total ? `${num(first + 1)}–${num(first + d.rows.length)} of ${num(d.total)}` : '0 records';
+  const first = d.page * d.pageSize, pages = Math.max(Math.ceil(d.total / d.pageSize), 1);
+  $('count').textContent = d.total ? `${num(first + 1)}–${num(first + d.rows.length)} of ${num(d.total)} records` : '0 records';
+  $('pageInfo').textContent = `Page ${num(d.page + 1)} of ${num(pages)}`;
   $('prev').disabled = d.page === 0;
-  $('next').disabled = first + d.rows.length >= d.total;
-  $('recordTable').innerHTML = d.rows.length ? `<table><thead><tr>${['Input', 'Output', 'Status', 'Reject reason', 'Reviewer', 'Enterprise', 'SKU ID', 'Image ID', 'Category', 'QC time', 'Created'].map(h => `<th class="l">${h}</th>`).join('')}</tr></thead><tbody>` +
-    d.rows.map(r => `<tr><td class="l">${imageCell(r.input_url)}</td><td class="l">${imageCell(r.output_url)}</td>
-      <td class="l"><span class="dot ${esc(r.status_group)}"></span>${esc(r.status || '(blank)')}</td><td class="l wrap">${esc(r.reject_reason || '–')}</td>
-      <td class="l">${esc(r.user_name || '(unassigned)')}</td><td class="l">${esc(r.enterprise_name || '–')}</td>
-      <td class="l id">${esc(r.sku_id)}</td><td class="l id">${esc(r.image_id)}</td><td class="l">${esc(r.category || '–')}</td>
-      <td class="l">${esc(r.qc_time || '–')}</td><td class="l">${esc(r.created)}</td></tr>`).join('') + '</tbody></table>'
-    : '<div class="empty">No records match these filters</div>';
-  $('recordTable').scrollTop = 0;
+  $('next').disabled = d.page + 1 >= pages;
+  const icon = { accepted: '✓ ', rejected: '✕ ', swapped: '⇄ ', failed: '! ' };
+  $('grid').innerHTML = d.rows.map(r => `<article class="card rec">
+    <div class="pair">${shot(r, 'input')}${shot(r, 'output')}</div>
+    <div class="body">
+      <div class="top"><span class="pill ${esc(r.status_group)}">${icon[r.status_group] || ''}${esc((r.status || 'blank').toUpperCase())}</span>${r.category ? `<span class="pill cat">${esc(r.category)}</span>` : ''}</div>
+      <h3 title="${esc(r.enterprise_name)}">${esc(r.enterprise_name || 'Unknown enterprise')}</h3>
+      <div>Reviewer ${esc(r.user_name || '(unassigned)')} · ${esc(niceTime(r.created))}</div>
+      <div title="Image ${esc(r.image_id)}">SKU ${esc(r.sku_id)}</div>
+      ${r.reject_reason ? `<div class="why">Reason: ${esc(r.reject_reason)}</div>` : ''}
+    </div></article>`).join('') || '<div class="card empty" style="grid-column:1/-1">No records match these filters</div>';
 }
 
+// Image events do not bubble, so listen in the capture phase.
+$('grid').addEventListener('load', e => { e.target.parentNode.classList.remove('loading'); e.target.parentNode.classList.add('ready'); }, true);
+$('grid').addEventListener('error', e => {
+  const img = e.target, full = img.dataset.full;
+  if (full && img.getAttribute('src') !== full) { img.src = full; return; } // small version missing: use the original
+  img.parentNode.classList.remove('loading');
+  img.insertAdjacentHTML('afterend', '<span class="msg">Image not available</span>'); img.remove();
+}, true);
+
+// ---------- CSV export ----------
+const CSV = [['User Name', 'user_name'], ['Enterprise Name', 'enterprise_name'], ['Input Image URL', 'input_url'], ['Output Image URL', 'output_url'],
+  ['Bulk QC Status', 'status'], ['Reject Reason', 'reject_reason'], ['Bulk QC Time', 'qc_time'], ['Created At', 'created'],
+  ['SKU ID', 'sku_id'], ['Image ID', 'image_id'], ['Image Category', 'category']];
+function csvCell(v) {
+  v = String(v ?? '');
+  if (/^[=+@]/.test(v)) v = "'" + v; // stops Excel from running a cell as a formula
+  return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+async function exportCsv() {
+  const b = $('export'), query = recordQuery();
+  b.disabled = true; $('error').hidden = true;
+  try {
+    let rows = [], offset = 0, done = false;
+    while (!done && rows.length < EXPORT_LIMIT) {
+      b.textContent = rows.length ? `Exporting… ${num(rows.length)}` : 'Exporting…';
+      const part = await api({ action: 'export', ...query, offset });
+      rows = rows.concat(part.rows); offset = part.next; done = part.done;
+    }
+    const text = '\ufeff' + [CSV.map(c => c[0]), ...rows.map(r => CSV.map(c => r[c[1]]))].map(r => r.map(csvCell).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = 'bulk_qc_' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    if (!done) showError(new Error(`The CSV has the first ${num(rows.length)} records only. Choose fewer days or add filters to export the rest.`));
+  } catch (e) { showError(e); }
+  b.disabled = false; b.textContent = 'Export filtered CSV';
+}
 // Average image load time, measured by the browser
 let loadMs = 0, loadCount = 0;
 try {
@@ -321,8 +451,8 @@ function setTab(name) {
   $('tabRecords').setAttribute('aria-selected', name === 'records');
   if (name === 'records' && recordsStale) loadRecords();
 }
-function recordsChanged() { rec.page = 0; recordsStale = true; if (tab === 'records') loadRecords(); }
-function periodChanged(refresh) { loadSummary(refresh); recordsChanged(); }
+function recordsChanged(refresh) { page = 0; recordsStale = true; if (tab === 'records') loadRecords(refresh); }
+function periodChanged(refresh) { loadSummary(refresh); recordsChanged(refresh); }
 
 $('range').onchange = () => { $('day').value = ''; periodChanged(); };
 $('day').onchange = () => periodChanged();
@@ -335,19 +465,33 @@ $('thumbs').onclick = () => {
   $('thumbs').setAttribute('aria-pressed', thumbs);
   renderRecords();
 };
-$('status').onchange = () => { rec.status = $('status').value; recordsChanged(); };
-$('searchForm').onsubmit = e => { e.preventDefault(); rec.search = $('search').value.trim(); recordsChanged(); };
-$('prev').onclick = () => { rec.page--; loadRecords(); };
-$('next').onclick = () => { rec.page++; loadRecords(); };
-$('chips').onclick = e => { const b = e.target.closest('[data-clear]'); if (b) { rec[b.dataset.clear] = null; recordsChanged(); } };
-
+for (const id of ['fReviewer', 'fCategory', 'fStatus', 'fSort', 'fSearch']) $(id).onchange = () => recordsChanged();
+function setEnterprise(found) {
+  if ((found && found.id) === (enterprise && enterprise.id)) return;
+  enterprise = found; recordsChanged();
+}
+$('fEnterprise').oninput = () => { // picking from the list applies at once
+  const v = $('fEnterprise').value;
+  const e = summary && summary.enterprises.find(x => entName(x) === v);
+  if (e || !v) setEnterprise(e || null);
+};
+$('fEnterprise').onchange = () => setEnterprise(findEnterprise($('fEnterprise').value));
+function clearFilters() {
+  for (const id of ['fReviewer', 'fCategory', 'fStatus']) $(id).value = 'all';
+  $('fSort').value = 'newest'; $('fSearch').value = $('fEnterprise').value = ''; enterprise = null;
+}
+$('clear').onclick = () => { clearFilters(); recordsChanged(); };
+$('export').onclick = exportCsv;
+$('prev').onclick = () => { page--; loadRecords(); scrollTo(0, 0); };
+$('next').onclick = () => { page++; loadRecords(); scrollTo(0, 0); };
 for (const [id, kind] of [['reviewers', 'reviewer'], ['enterprises', 'enterprise']]) {
   $(id).onclick = e => {
     const b = e.target.closest('.link'); if (!b) return;
-    rec.reviewer = rec.enterprise = null;
-    rec[kind] = summary[id][b.dataset.i];
-    rec.status = $('status').value = 'rejected'; rec.search = $('search').value = ''; rec.page = 0; recordsStale = true;
-    setTab('records');
+    const item = summary[id][b.dataset.i];
+    clearFilters();
+    if (kind === 'reviewer') $('fReviewer').value = '=' + item.id;
+    else { enterprise = item; $('fEnterprise').value = entName(item); }
+    $('fStatus').value = 'rejected'; page = 0; recordsStale = true;    setTab('records');
   };
 }
 
