@@ -44,6 +44,19 @@
   .tile { padding: 14px; }
   .tile span { color: var(--muted); font-size: 13px; }
   .tile strong { display: block; font-size: 25px; font-weight: 600; margin-top: 4px; }
+  .tile .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 4px; }
+  .tile .row strong { margin: 0; }
+  .spark { display: block; width: 100%; height: 34px; margin-top: 8px; overflow: visible; }
+  .spark path { fill: none; stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .spark.warm path { stroke: var(--orange); }
+  .tile .delta, .delta { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .tile .delta.good, .delta.good { color: #4fd694; } .tile .delta.bad, .delta.bad { color: #ff9b63; }
+  .sort { background: none; border: 0; padding: 0; border-radius: 0; color: inherit; font: inherit; white-space: nowrap; }
+  .sort:hover { color: var(--text); }
+  .sort::after { content: '↕'; opacity: .45; margin-left: 4px; }
+  [aria-sort=ascending] .sort, [aria-sort=descending] .sort { color: var(--text); }
+  [aria-sort=ascending] .sort::after { content: '▲'; opacity: 1; }
+  [aria-sort=descending] .sort::after { content: '▼'; opacity: 1; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
   .two > .card { padding: 16px; min-width: 0; }
 
@@ -131,6 +144,7 @@
   <div id="other" class="card notice" hidden></div>
 
   <section id="overview">
+    <p class="hint" id="versus" style="margin:0 0 8px"></p>
     <div class="tiles" id="tiles"></div>
     <div class="two">
       <div class="card"><h2>Images checked per day</h2><p class="hint">Click a day to filter the dashboard</p><div class="chart" id="chartCount"></div></div>
@@ -173,7 +187,7 @@
 
 <script>
 // ▼▼▼ Paste your Apps Script Web App URL here (it ends in /exec) ▼▼▼
-const API_URL = 'https://script.google.com/macros/s/AKfycbyQcpgV-aVHvqE65Rzi7h0XrFJVtIBqtcoc56Cuap9NjCEp6kOp9T3_S1JK6o_vUn11NA/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyabjIjz0dB9RTwpvgn6XKmi9gQ4q2HKgrMYqjnrX2Rraz6YlPIYmSMj2bkYZwzCMEGpg/exec';
 // ▲▲▲ That is the only line you need to change ▲▲▲
 
 // Optional: a service that shrinks images. The image link is added to the end,
@@ -232,17 +246,19 @@ function renderSummary() {
   const span = day ? dayLabel(day, true)
     : days.length ? dayLabel(days[0].day, true) + ' to ' + dayLabel(days[days.length - 1].day, true) : 'no images in this period';
   $('subtitle').textContent = num(t.checked) + ' images · ' + span;
-  $('updated').textContent = 'Updated ' + new Date(summary.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('updated').textContent = 'Updated ' + new Date(summary.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST';
   $('badge').textContent = num(t.checked);
 
   $('other').hidden = !t.other_images;
   $('other').textContent = num(t.other_images) + ' more images have a status that is not counted here: ' + t.other_names;
 
-  $('tiles').innerHTML = [
-    ['Images checked', num(t.checked)], ['SKUs', num(t.skus)], ['Accepted', num(t.accepted)], ['Rejected', num(t.rejected)],
-    ['Rejection rate', pct(t.rejected, t.checked)], ['Swapped', num(t.swapped)], ['Failed', num(t.failed)]
-  ].map(([k, v]) => `<div class="card tile"><span>${k}</span><strong>${v}</strong></div>`).join('');
-
+  const range = $('range').value, today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  $('versus').textContent = '▲▼ compared with ' + (day ? 'the day before' : range === '1' ? 'yesterday' : range === '3m' ? 'the previous 3 months' : `the previous ${range} days`)
+    + (!day || day === today ? ', up to the same time' : '');
+  $('tiles').innerHTML = TILES.map(([name, k, upIsBad]) => {
+    const isRate = k === 'rate', value = isRate ? pct(t.rejected, t.checked) : num(t[k]);
+    return `<div class="card tile"><span>${name}</span><div class="row"><strong>${value}</strong>${trend(t, summary.previous, k, upIsBad)}</div>${spark(days, k, name, upIsBad)}</div>`;
+  }).join('');
   const opts = days.map(d => d.day);
   if (day && !opts.includes(day)) opts.push(day);
   $('day').innerHTML = '<option value="">All dates</option>' + opts.map(d => `<option value="${esc(d)}">${dayLabel(d, true)}</option>`).join('');
@@ -253,7 +269,7 @@ function renderSummary() {
   drawTable('reviewers', 'Reviewer', summary.reviewers);
   drawTable('enterprises', 'Enterprise', summary.enterprises);
   fillFilters();
-  if (!summary.categories) showError(new Error('Apps Script is still running the old Code.gs. Paste the new one, then Deploy > Manage deployments > Edit > New version.'));
+  if (!summary.previous) showError(new Error('Apps Script is still running the old Code.gs. Paste the new one, then Deploy > Manage deployments > Edit > New version.'));
 }
 
 function drawBars(id, days, value, text, color) {
@@ -268,13 +284,66 @@ function drawBars(id, days, value, text, color) {
   }).join('') || '<div class="empty" style="margin:auto">No images in this period</div>';
 }
 
-function drawTable(id, title, rows) {
-  const note = rows.length >= summary.maxRows ? `<div class="empty">Only the ${num(summary.maxRows)} largest are listed.</div>` : '';
-  $(id).innerHTML = rows.length ? `<table><thead><tr><th class="l">${title}</th><th>Checked</th><th>Rejected</th><th>Rejection rate</th><th>Swapped</th><th>Failed</th></tr></thead><tbody>` +
-    rows.map((r, i) => `<tr><td class="l"><button class="link" data-i="${i}" title="${esc(label(r))}">${esc(label(r))}</button></td><td>${num(r.checked)}</td><td>${num(r.rejected)}</td><td>${pct(r.rejected, r.checked)}</td><td>${num(r.swapped)}</td><td>${num(r.failed)}</td></tr>`).join('') +
-    '</tbody></table>' + note : '<div class="empty">Nothing to show</div>';
+// ---------- Trends ----------
+// [title, field, going up is bad]
+const TILES = [['Images checked', 'checked'], ['SKUs', 'skus'], ['Accepted', 'accepted'], ['Rejected', 'rejected', true],
+  ['Rejection rate', 'rate', true], ['Swapped', 'swapped', true], ['Failed', 'failed', true]];
+const metric = (r, k) => k === 'rate' ? (r.checked ? r.rejected / r.checked * 100 : 0) : Number(r[k] || 0);
+
+function trend(now, prev, k, upIsBad) {
+  if (!prev || !prev.checked) return '<span class="delta">no earlier data</span>';
+  const a = metric(now, k), b = metric(prev, k);
+  let text;
+  if (k === 'rate') text = Math.abs(a - b).toFixed(1) + ' pts';
+  else if (b) text = Math.abs((a - b) / b * 100).toFixed(1) + '%';
+  else text = 'from 0';
+  const before = k === 'rate' ? b.toFixed(1) + '%' : num(b);
+  if (a === b || /^0\.0/.test(text)) return `<span class="delta" title="Before: ${before}">no change</span>`;
+  const up = a > b;
+  return `<span class="delta ${upIsBad ? (up ? 'bad' : 'good') : ''}" title="Before: ${before}">${up ? '▲' : '▼'} ${text}</span>`;
 }
 
+function spark(days, k, name, warm) {
+  if (days.length < 2) return '';
+  const v = days.map(d => metric(d, k)), max = Math.max(...v) || 1;
+  const path = v.map((y, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1) * 100).toFixed(2)} ${(30 - y / max * 28).toFixed(2)}`).join('');
+  return `<svg class="spark ${warm ? 'warm' : ''}" data-k="${k}" data-name="${name}" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="${name} per day"><path d="${path}"/></svg>`;
+}
+
+function showTip(e, text) {
+  const tip = $('tip');
+  tip.textContent = text; tip.hidden = false;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';
+}
+
+// ---------- Sortable tables ----------
+const rate = (r, a = 'rejected', b = 'checked') => r[b] ? r[a] / r[b] * 100 : 0;
+const rateChange = r => r.prevChecked ? rate(r) - rate(r, 'prevRejected', 'prevChecked') : null;
+const COLUMNS = [['name', '', r => label(r).toLowerCase()], ['checked', 'Checked', r => r.checked], ['rejected', 'Rejected', r => r.rejected],
+  ['rate', 'Rejection rate', r => rate(r)], ['trend', 'Rate trend', rateChange], ['swapped', 'Swapped', r => r.swapped], ['failed', 'Failed', r => r.failed]];
+const sorting = { reviewers: { key: 'checked', dir: -1 }, enterprises: { key: 'checked', dir: -1 } };
+
+function drawTable(id, title, rows) {
+  const note = rows.length >= summary.maxRows ? `<div class="empty">Only the ${num(summary.maxRows)} largest are listed.</div>` : '';
+  if (!rows.length) { $(id).innerHTML = '<div class="empty">Nothing to show</div>'; return; }
+  const s = sorting[id], get = COLUMNS.find(c => c[0] === s.key)[2];
+  const order = rows.map((r, i) => [r, i]).sort(([a], [b]) => {
+    const x = get(a), y = get(b);
+    if (x === null || y === null) return (x === null) - (y === null); // no earlier data: always last
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * s.dir || b.checked - a.checked;
+  });
+  const head = COLUMNS.map(([k, text]) => `<th class="${k === 'name' ? 'l' : ''}" ${k === s.key ? `aria-sort="${s.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button class="sort" data-sort="${k}">${text || title}</button></th>`).join('');
+  $(id).innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>` + order.map(([r, i]) =>
+    `<tr><td class="l"><button class="link" data-i="${i}" title="${esc(label(r))}">${esc(label(r))}</button></td><td>${num(r.checked)}</td><td>${num(r.rejected)}</td><td>${pct(r.rejected, r.checked)}</td><td>${trend(r, { checked: r.prevChecked, rejected: r.prevRejected }, 'rate', true)}</td><td>${num(r.swapped)}</td><td>${num(r.failed)}</td></tr>`).join('') + '</tbody></table>' + note;
+}
+function sortBy(id, k) {
+  const s = sorting[id];
+  if (s.key === k) s.dir *= -1; else { s.key = k; s.dir = k === 'name' ? 1 : -1; }
+  drawTable(id, id === 'reviewers' ? 'Reviewer' : 'Enterprise', summary[id]);
+  $(id).scrollTop = 0;
+  $(id).querySelector(`[data-sort=${k}]`).focus();
+}
 // ---------- Record viewer ----------
 const entName = e => e.name && summary.enterprises.filter(x => x.name === e.name).length > 1 ? `${e.name} (${e.id})` : label(e);
 
@@ -374,7 +443,7 @@ function shot(r, kind) {
 
 function niceTime(s) {
   const m = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/.exec(s || '');
-  return m ? dayLabel(m[1], true) + ', ' + m[2] : s || '';
+  return m ? dayLabel(m[1], true) + ', ' + m[2] + ' IST' : s || '';
 }
 
 function renderRecords() {
@@ -408,7 +477,7 @@ $('grid').addEventListener('error', e => {
 
 // ---------- CSV export ----------
 const CSV = [['User Name', 'user_name'], ['Enterprise Name', 'enterprise_name'], ['Input Image URL', 'input_url'], ['Output Image URL', 'output_url'],
-  ['Bulk QC Status', 'status'], ['Reject Reason', 'reject_reason'], ['Bulk QC Time', 'qc_time'], ['Created At', 'created'],
+  ['Bulk QC Status', 'status'], ['Reject Reason', 'reject_reason'], ['Bulk QC Time (IST)', 'qc_time'], ['Created At (IST)', 'created'],
   ['SKU ID', 'sku_id'], ['Image ID', 'image_id'], ['Image Category', 'category']];
 function csvCell(v) {
   v = String(v ?? '');
@@ -486,6 +555,7 @@ $('prev').onclick = () => { page--; loadRecords(); scrollTo(0, 0); };
 $('next').onclick = () => { page++; loadRecords(); scrollTo(0, 0); };
 for (const [id, kind] of [['reviewers', 'reviewer'], ['enterprises', 'enterprise']]) {
   $(id).onclick = e => {
+    const head = e.target.closest('.sort'); if (head) return sortBy(id, head.dataset.sort);
     const b = e.target.closest('.link'); if (!b) return;
     const item = summary[id][b.dataset.i];
     clearFilters();
@@ -505,14 +575,18 @@ for (const id of ['chartCount', 'chartRate']) {
   el.onmousemove = e => {
     const c = e.target.closest('.col'), d = c && summary.days.find(x => x.day === c.dataset.day);
     if (!d) return void ($('tip').hidden = true);
-    const tip = $('tip');
-    tip.textContent = `${dayLabel(d.day, true)}\nChecked: ${num(d.checked)}\nRejected: ${num(d.rejected)} (${pct(d.rejected, d.checked)})`;
-    tip.hidden = false;
-    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
-    tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';
+    showTip(e, `${dayLabel(d.day, true)}\nChecked: ${num(d.checked)}\nRejected: ${num(d.rejected)} (${pct(d.rejected, d.checked)})`);
   };
   el.onmouseleave = () => { $('tip').hidden = true; };
 }
+
+$('tiles').onmousemove = e => {
+  const s = e.target.closest('.spark'); if (!s) return void ($('tip').hidden = true);
+  const box = s.getBoundingClientRect(), days = summary.days;
+  const d = days[Math.max(0, Math.min(days.length - 1, Math.round((e.clientX - box.left) / box.width * (days.length - 1))))];
+  showTip(e, `${dayLabel(d.day, true)}\n${s.dataset.name}: ${s.dataset.k === 'rate' ? pct(d.rejected, d.checked) : num(d[s.dataset.k])}`);
+};
+$('tiles').onmouseleave = () => { $('tip').hidden = true; };
 
 loadSummary();
 </script>
