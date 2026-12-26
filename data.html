@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Bulk QC Dashboard</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0b10; --card: #14141b; --raised: #1e1e29; --line: #2a2a36;
+    --text: #f5f5f8; --muted: #a2a2b0; --blue: #4f83ec; --orange: #e56e2e; --bad: #ff8f8f;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 22px 20px 48px; }
+  h1 { font-size: 25px; margin: 0; }
+  h2 { font-size: 15px; margin: 0; }
+  .sub { color: var(--muted); margin: 4px 0 0; }
+  .hint { color: var(--muted); font: 12px var(--mono); margin: 2px 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  button, select, input { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 7px 11px; }
+  button { cursor: pointer; font: 600 12px var(--mono); }
+  button:hover:not(:disabled), select:hover { border-color: #4b4b5e; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin: 18px 0 14px; }
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .box { display: flex; gap: 12px; align-items: center; padding: 8px 12px; font: 12px var(--mono); color: var(--muted); }
+  .box b { color: var(--text); }
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; }
+  .tabs button { background: none; border-color: transparent; color: var(--muted); }
+  .tabs button[aria-selected=true] { background: var(--raised); border-color: var(--line); color: var(--text); }
+  .badge { background: #3a1f10; color: #ff9b63; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+
+  .notice { padding: 10px 14px; margin-bottom: 14px; color: var(--muted); }
+  .notice.error { color: var(--bad); border-color: #5b2a2a; overflow-wrap: anywhere; }
+
+  .tiles { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; margin-bottom: 14px; }
+  .tile { padding: 14px; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .tile strong { display: block; font-size: 25px; font-weight: 600; margin-top: 4px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .two > .card { padding: 16px; min-width: 0; }
+
+  .chart { display: flex; height: 215px; }
+  .col { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; font: 11px "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; }
+  .col:hover { background: rgba(255,255,255,.035); }
+  .plot { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid #45454f; }
+  .plot i { display: block; width: min(24px, 70%); border-radius: 4px 4px 0 0; }
+  .plot em { font-style: normal; margin-bottom: 4px; white-space: nowrap; }
+  .col small { height: 24px; padding-top: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; width: 100%; display: flex; justify-content: center; }
+  .picked .col:not(.on) .plot i { opacity: .3; }
+  .picked .col.on small { color: var(--text); font-weight: 700; }
+
+  .scroll { overflow: auto; max-height: 390px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { position: sticky; top: 0; z-index: 1; background: var(--card); color: var(--muted); font-size: 12px; font-weight: 600; }
+  th, td { padding: 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th.l, td.l { text-align: left; }
+  .link { background: none; border: 0; border-bottom: 1px solid #6b6b7a; border-radius: 0; padding: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+
+  .records .scroll { max-height: 72vh; }
+  .records td { vertical-align: top; }
+  .records td.wrap { white-space: normal; min-width: 160px; max-width: 260px; overflow-wrap: anywhere; }
+  .records td.id { font: 12px var(--mono); }
+  .thumb { width: 150px; height: 100px; object-fit: contain; display: block; background: #000; border-radius: 6px; }
+  .records a { color: #8fb2ff; }
+  .chip { display: inline-flex; gap: 8px; align-items: center; max-width: 320px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #8a8a98; }
+  .dot.accepted { background: #39a86b; } .dot.rejected { background: var(--orange); }
+  .dot.swapped { background: var(--blue); } .dot.failed { background: #e04f5f; }
+  .empty { padding: 28px; color: var(--muted); text-align: center; }
+
+  #tip { position: fixed; z-index: 9; pointer-events: none; background: #262633; border: 1px solid #45455a; border-radius: 7px; padding: 8px 10px; font-size: 12px; white-space: pre; }
+  .busy { opacity: .5; transition: opacity .2s; }
+
+  @media (max-width: 1050px) { .tiles { grid-template-columns: repeat(4, 1fr); } .two { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, 1fr); } main { padding: 16px 12px 32px; } }
+</style>
+</head>
+<body>
+
+<main>
+  <h1>Bulk QC Dashboard</h1>
+  <p class="sub" id="subtitle">Loading…</p>
+
+  <div class="bar">
+    <div class="group">
+      <select id="range" aria-label="Date range">
+        <option value="1">Today</option>
+        <option value="7" selected>Last 7 days</option>
+        <option value="14">Last 14 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="3m">Last 3 months</option>
+      </select>
+      <select id="day" aria-label="Day"><option value="">All dates</option></select>
+    </div>
+    <div class="card box"><span id="updated">Not loaded yet</span><button id="refresh">Refresh</button></div>
+    <div class="card box">
+      <span>Avg image load <b id="avg">–</b></span>
+      <button id="thumbs" aria-pressed="true">Thumbnails: on</button>
+    </div>
+  </div>
+
+  <div class="card tabs" role="tablist">
+    <button role="tab" id="tabOverview" aria-selected="true">Overview</button>
+    <button role="tab" id="tabRecords" aria-selected="false">Record viewer <span class="badge" id="badge">–</span></button>
+  </div>
+
+  <div id="error" class="card notice error" role="alert" hidden></div>
+  <div id="other" class="card notice" hidden></div>
+
+  <section id="overview">
+    <div class="tiles" id="tiles"></div>
+    <div class="two">
+      <div class="card"><h2>Images checked per day</h2><p class="hint">Click a day to filter the dashboard</p><div class="chart" id="chartCount"></div></div>
+      <div class="card"><h2>Rejection rate per day</h2><p class="hint">Rejected ÷ all images checked that day</p><div class="chart" id="chartRate"></div></div>
+    </div>
+    <div class="two">
+      <div class="card"><h2>By reviewer</h2><p class="hint">Click a name to see its rejected images</p><div class="scroll" id="reviewers"></div></div>
+      <div class="card"><h2>By enterprise</h2><p class="hint">Click a name to see its rejected images</p><div class="scroll" id="enterprises"></div></div>
+    </div>
+  </section>
+
+  <section id="records" class="records" hidden>
+    <div class="bar" style="margin-top:0">
+      <div class="group">
+        <select id="status" aria-label="Status">
+          <option value="all">All checked</option>
+          <option value="accepted">Accepted</option>
+          <option value="rejected">Rejected</option>
+          <option value="swapped">Swapped</option>
+          <option value="failed">Failed</option>
+          <option value="other">Other statuses</option>
+        </select>
+        <form id="searchForm" class="group">
+          <input id="search" placeholder="Exact SKU ID or image ID" aria-label="SKU ID or image ID" size="28">
+          <button>Search</button>
+        </form>
+        <span id="chips" class="group"></span>
+      </div>
+      <div class="group">
+        <span class="sub" id="pageInfo" style="margin:0"></span>
+        <button id="prev">Previous</button><button id="next">Next</button>
+      </div>
+    </div>
+    <div class="card scroll" id="recordTable"></div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+
+<script>
+// ▼▼▼ Paste your Apps Script Web App URL here (it ends in /exec) ▼▼▼
+const API_URL = 'https://script.google.com/macros/s/AKfycbyf6NRYZAxwk_a6T131OHWZpQZDFivQjDOSejQZcIik8r22pNM0YPNuQ5yrGSQgWJLXRw/exec';
+// ▲▲▲ That is the only line you need to change ▲▲▲
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('en-US');
+const pct = (a, b) => (b ? a / b * 100 : 0).toFixed(1) + '%';
+const dayLabel = (d, year) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year && { year: 'numeric' }) });
+const label = r => r.name || '(unassigned)';
+
+let summary = null, thumbs = true, tab = 'overview';
+let summaryRun = 0, recordsRun = 0, recordsStale = true, lastRecords = null;
+const rec = { status: 'all', reviewer: null, enterprise: null, search: '', page: 0 };
+
+// ---------- API ----------
+async function api(body) {
+  // A plain-text POST avoids the CORS pre-check, which Apps Script cannot answer.
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) });
+  const text = await res.text();
+  let out;
+  try { out = JSON.parse(text); }
+  catch { throw new Error('The Apps Script did not return data. Check that it is deployed with access set to "Anyone".'); }
+  if (!out.ok) { throw new Error(out.error); }
+  return out.data;
+}
+
+function showError(e) {
+  $('error').textContent = e instanceof TypeError
+    ? 'Could not reach the Apps Script. Check API_URL in data.html and that access is set to "Anyone".'
+    : e.message;
+  $('error').hidden = false;
+}
+
+// ---------- Overview ----------
+async function loadSummary(refresh) {
+  const run = ++summaryRun;
+  $('error').hidden = true;
+  $('overview').classList.add('busy'); $('refresh').disabled = true; $('refresh').textContent = 'Loading…';
+  try {
+    const data = await api({ action: 'summary', range: $('range').value, day: $('day').value, refresh: !!refresh });
+    if (run !== summaryRun) return;
+    summary = data; renderSummary();
+  } catch (e) {
+    if (run === summaryRun) showError(e);
+  } finally {
+    if (run === summaryRun) { $('overview').classList.remove('busy'); $('refresh').disabled = false; $('refresh').textContent = 'Refresh'; }
+  }
+}
+
+function renderSummary() {
+  const t = summary.totals, days = summary.days, day = $('day').value;
+  const span = day ? dayLabel(day, true)
+    : days.length ? dayLabel(days[0].day, true) + ' to ' + dayLabel(days[days.length - 1].day, true) : 'no images in this period';
+  $('subtitle').textContent = num(t.checked) + ' images · ' + span;
+  $('updated').textContent = 'Updated ' + new Date(summary.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('badge').textContent = num(t.checked);
+
+  $('other').hidden = !t.other_images;
+  $('other').textContent = num(t.other_images) + ' more images have a status that is not counted here: ' + t.other_names;
+
+  $('tiles').innerHTML = [
+    ['Images checked', num(t.checked)], ['SKUs', num(t.skus)], ['Accepted', num(t.accepted)], ['Rejected', num(t.rejected)],
+    ['Rejection rate', pct(t.rejected, t.checked)], ['Swapped', num(t.swapped)], ['Failed', num(t.failed)]
+  ].map(([k, v]) => `<div class="card tile"><span>${k}</span><strong>${v}</strong></div>`).join('');
+
+  const opts = days.map(d => d.day);
+  if (day && !opts.includes(day)) opts.push(day);
+  $('day').innerHTML = '<option value="">All dates</option>' + opts.map(d => `<option value="${esc(d)}">${dayLabel(d, true)}</option>`).join('');
+  $('day').value = day;
+
+  drawBars('chartCount', days, d => d.checked, d => num(d.checked), 'var(--blue)');
+  drawBars('chartRate', days, d => d.checked ? d.rejected / d.checked : 0, d => pct(d.rejected, d.checked), 'var(--orange)');
+  drawTable('reviewers', 'Reviewer', summary.reviewers);
+  drawTable('enterprises', 'Enterprise', summary.enterprises);
+}
+
+function drawBars(id, days, value, text, color) {
+  const el = $(id), max = Math.max(...days.map(value), 0), day = $('day').value;
+  const step = Math.ceil(days.length / 10), showValues = days.length <= 10;
+  el.classList.toggle('picked', !!day);
+  el.innerHTML = days.map((d, i) => {
+    const h = max ? value(d) / max * 150 : 0;
+    return `<button class="col ${d.day === day ? 'on' : ''}" data-day="${esc(d.day)}" aria-label="${dayLabel(d.day)}: ${text(d)}">
+      <span class="plot">${showValues ? `<em>${text(d)}</em>` : ''}<i style="height:${value(d) ? Math.max(h, 2) : 0}px;background:${color}"></i></span>
+      <small>${i % step === 0 ? dayLabel(d.day) : ''}</small></button>`;
+  }).join('') || '<div class="empty" style="margin:auto">No images in this period</div>';
+}
+
+function drawTable(id, title, rows) {
+  const note = rows.length >= summary.maxRows ? `<div class="empty">Only the ${num(summary.maxRows)} largest are listed.</div>` : '';
+  $(id).innerHTML = rows.length ? `<table><thead><tr><th class="l">${title}</th><th>Checked</th><th>Rejected</th><th>Rejection rate</th><th>Swapped</th><th>Failed</th></tr></thead><tbody>` +
+    rows.map((r, i) => `<tr><td class="l"><button class="link" data-i="${i}" title="${esc(label(r))}">${esc(label(r))}</button></td><td>${num(r.checked)}</td><td>${num(r.rejected)}</td><td>${pct(r.rejected, r.checked)}</td><td>${num(r.swapped)}</td><td>${num(r.failed)}</td></tr>`).join('') +
+    '</tbody></table>' + note : '<div class="empty">Nothing to show</div>';
+}
+
+// ---------- Record viewer ----------
+async function loadRecords() {
+  const run = ++recordsRun;
+  recordsStale = false;
+  $('error').hidden = true;
+  $('recordTable').classList.add('busy'); $('pageInfo').textContent = 'Loading…';
+  $('prev').disabled = $('next').disabled = true;
+  drawChips();
+  try {
+    const data = await api({
+      action: 'records', range: $('range').value, day: $('day').value, status: rec.status, page: rec.page, search: rec.search,
+      reviewer: rec.reviewer && rec.reviewer.id, enterprise: rec.enterprise && rec.enterprise.id
+    });
+    if (run !== recordsRun) return;
+    lastRecords = data; renderRecords();
+  } catch (e) {
+    if (run !== recordsRun) return;
+    lastRecords = null; recordsStale = true;
+    $('recordTable').innerHTML = '<div class="empty">Records could not be loaded.</div>'; $('pageInfo').textContent = '';
+    showError(e);
+  } finally {
+    if (run === recordsRun) $('recordTable').classList.remove('busy');
+  }
+}
+
+function drawChips() {
+  $('chips').innerHTML = ['reviewer', 'enterprise'].filter(k => rec[k])
+    .map(k => `<button class="chip" data-clear="${k}" title="Remove this filter">${k}: ${esc(label(rec[k]))} ✕</button>`).join('');
+}
+
+function imageCell(url) {
+  if (!/^https?:\/\//i.test(url || '')) return '–';
+  const u = esc(url);
+  return `<a href="${u}" target="_blank" rel="noopener noreferrer">${thumbs ? `<img class="thumb" loading="lazy" src="${u}" alt="Open image">` : 'Open image'}</a>`;
+}
+
+function renderRecords() {
+  const d = lastRecords;
+  if (!d) return;
+  const first = d.page * d.pageSize;
+  $('pageInfo').textContent = d.total ? `${num(first + 1)}–${num(first + d.rows.length)} of ${num(d.total)}` : '0 records';
+  $('prev').disabled = d.page === 0;
+  $('next').disabled = first + d.rows.length >= d.total;
+  $('recordTable').innerHTML = d.rows.length ? `<table><thead><tr>${['Input', 'Output', 'Status', 'Reject reason', 'Reviewer', 'Enterprise', 'SKU ID', 'Image ID', 'Category', 'QC time', 'Created'].map(h => `<th class="l">${h}</th>`).join('')}</tr></thead><tbody>` +
+    d.rows.map(r => `<tr><td class="l">${imageCell(r.input_url)}</td><td class="l">${imageCell(r.output_url)}</td>
+      <td class="l"><span class="dot ${esc(r.status_group)}"></span>${esc(r.status || '(blank)')}</td><td class="l wrap">${esc(r.reject_reason || '–')}</td>
+      <td class="l">${esc(r.user_name || '(unassigned)')}</td><td class="l">${esc(r.enterprise_name || '–')}</td>
+      <td class="l id">${esc(r.sku_id)}</td><td class="l id">${esc(r.image_id)}</td><td class="l">${esc(r.category || '–')}</td>
+      <td class="l">${esc(r.qc_time || '–')}</td><td class="l">${esc(r.created)}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="empty">No records match these filters</div>';
+  $('recordTable').scrollTop = 0;
+}
+
+// Average image load time, measured by the browser
+let loadMs = 0, loadCount = 0;
+try {
+  new PerformanceObserver(list => {
+    list.getEntries().forEach(e => { if (e.initiatorType === 'img') { loadMs += e.duration; loadCount++; } });
+    if (loadCount) $('avg').textContent = num(Math.round(loadMs / loadCount)) + ' ms';
+  }).observe({ type: 'resource', buffered: true });
+} catch {}
+
+// ---------- Events ----------
+function setTab(name) {
+  tab = name;
+  $('overview').hidden = name !== 'overview'; $('records').hidden = name !== 'records';
+  $('tabOverview').setAttribute('aria-selected', name === 'overview');
+  $('tabRecords').setAttribute('aria-selected', name === 'records');
+  if (name === 'records' && recordsStale) loadRecords();
+}
+function recordsChanged() { rec.page = 0; recordsStale = true; if (tab === 'records') loadRecords(); }
+function periodChanged(refresh) { loadSummary(refresh); recordsChanged(); }
+
+$('range').onchange = () => { $('day').value = ''; periodChanged(); };
+$('day').onchange = () => periodChanged();
+$('refresh').onclick = () => periodChanged(true);
+$('tabOverview').onclick = () => setTab('overview');
+$('tabRecords').onclick = () => setTab('records');
+$('thumbs').onclick = () => {
+  thumbs = !thumbs;
+  $('thumbs').textContent = 'Thumbnails: ' + (thumbs ? 'on' : 'off');
+  $('thumbs').setAttribute('aria-pressed', thumbs);
+  renderRecords();
+};
+$('status').onchange = () => { rec.status = $('status').value; recordsChanged(); };
+$('searchForm').onsubmit = e => { e.preventDefault(); rec.search = $('search').value.trim(); recordsChanged(); };
+$('prev').onclick = () => { rec.page--; loadRecords(); };
+$('next').onclick = () => { rec.page++; loadRecords(); };
+$('chips').onclick = e => { const b = e.target.closest('[data-clear]'); if (b) { rec[b.dataset.clear] = null; recordsChanged(); } };
+
+for (const [id, kind] of [['reviewers', 'reviewer'], ['enterprises', 'enterprise']]) {
+  $(id).onclick = e => {
+    const b = e.target.closest('.link'); if (!b) return;
+    rec.reviewer = rec.enterprise = null;
+    rec[kind] = summary[id][b.dataset.i];
+    rec.status = $('status').value = 'rejected'; rec.search = $('search').value = ''; rec.page = 0; recordsStale = true;
+    setTab('records');
+  };
+}
+
+for (const id of ['chartCount', 'chartRate']) {
+  const el = $(id);
+  el.onclick = e => {
+    const c = e.target.closest('.col'); if (!c) return;
+    $('day').value = $('day').value === c.dataset.day ? '' : c.dataset.day;
+    $('tip').hidden = true; periodChanged();
+  };
+  el.onmousemove = e => {
+    const c = e.target.closest('.col'), d = c && summary.days.find(x => x.day === c.dataset.day);
+    if (!d) return void ($('tip').hidden = true);
+    const tip = $('tip');
+    tip.textContent = `${dayLabel(d.day, true)}\nChecked: ${num(d.checked)}\nRejected: ${num(d.rejected)} (${pct(d.rejected, d.checked)})`;
+    tip.hidden = false;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';
+  };
+  el.onmouseleave = () => { $('tip').hidden = true; };
+}
+
+loadSummary();
+</script>
+</body>
+</html>
